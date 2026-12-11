@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio local files
+.vs/
+*.user
+*.suo
+*.cache
+
+# Logs generados por el programa
+logs/
+*.log
+
+# Secretos: tokens, credenciales de Google, contraseñas
+appsettings.Development.json
+appsettings.*.local.json
+client_secret*.json
+token*.json
+*.env
+secrets/
+
+# Sistema
+.DS_Store
+Thumbs.db

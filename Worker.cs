@@ -2,7 +2,11 @@ using My_Webhook.IServices;
 
 namespace My_Webhook
 {
-    public class Worker(ILogger<Worker> logger, IConfiguration config, IAlertasGmail alertas) : BackgroundService
+    public class Worker(
+        ILogger<Worker> logger,
+        IConfiguration config,
+        IAlertasGmail alertas,
+        IOfertasRepositorio repositorio) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -34,17 +38,20 @@ namespace My_Webhook
             return candidata > ahora ? candidata : candidata.AddDays(1);
         }
 
-        // Un ciclo: lee las alertas de Gmail y registra las ofertas encontradas.
+        // Un ciclo: lee las alertas de Gmail y guarda en la base solo las ofertas nuevas.
         private async Task EjecutarCicloAsync(CancellationToken ct)
         {
             try
             {
                 logger.LogInformation("Ciclo iniciado: buscando alertas en Gmail");
 
-                var ofertas = await alertas.ObtenerOfertasAsync(ct);
-                logger.LogInformation("Ofertas encontradas: {Cantidad}", ofertas.Count);
+                var encontradas = await alertas.ObtenerOfertasAsync(ct);
+                logger.LogInformation("Ofertas encontradas en Gmail: {Cantidad}", encontradas.Count);
 
-                foreach (var oferta in ofertas)
+                var nuevas = await repositorio.GuardarNuevasAsync(encontradas, ct);
+                logger.LogInformation("Ofertas nuevas guardadas: {Cantidad}", nuevas.Count);
+
+                foreach (var oferta in nuevas)
                 {
                     logger.LogInformation("[{Plataforma}] {Url} | {Asunto}",
                         oferta.Plataforma, oferta.Url, oferta.Asunto);

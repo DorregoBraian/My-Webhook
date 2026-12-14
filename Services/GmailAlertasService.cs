@@ -28,8 +28,6 @@ namespace My_Webhook.Services
             ("lnkd.in", "LinkedIn"),
             ("indeed.", "Indeed"),
             ("computrabajo.", "Computrabajo"),
-            ("bumeran.", "Bumeran"),
-            ("jobtrabajo.", "JobTrabajo"),
             ("glassdoor.", "Glassdoor"),
         ];
 

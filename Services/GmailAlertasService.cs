@@ -31,9 +31,15 @@ namespace My_Webhook.Services
             ("glassdoor.", "Glassdoor"),
         ];
 
-        // Un enlace de oferta suele contener alguna de estas partes en la ruta.
-        private static readonly string[] PistasDeOferta =
-            ["/job", "/empleo", "/oferta", "/trabajo", "viewjob", "/clk", "/rc/"];
+        // Id de oferta de LinkedIn: /jobs/view/4497311336 (también /comm/jobs/view/...)
+        private static readonly Regex RegexIdLinkedIn = new(@"/jobs/view/(\d+)", RegexOptions.Compiled);
+
+        // Parámetro jk de Indeed, que identifica cada oferta
+        private static readonly Regex RegexJkIndeed = new(@"[?&]jk=([0-9a-f]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // Imágenes y recursos estáticos que vienen en los correos (banners, logos, etc.)
+        private static readonly string[] ExtensionesDeRecurso =
+            [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".css", ".js"];
 
         // Enlaces que no son ofertas: darse de baja, configuración, login, etc.
         private static readonly string[] Excluir =
@@ -67,10 +73,15 @@ namespace My_Webhook.Services
                 foreach (var url in ExtraerEnlaces(cuerpo))
                 {
                     var plataforma = DetectarPlataforma(url);
-                    if (plataforma is null || !EsEnlaceDeOferta(url))
+                    if (plataforma is null)
                         continue;
 
-                    ofertas.TryAdd(url, new OfertaEncontrada(url, plataforma, asunto, fecha));
+                    // Se guarda la URL limpia para que el mismo aviso no aparezca dos veces
+                    var limpia = NormalizarUrl(url, plataforma);
+                    if (limpia is null)
+                        continue;
+
+                    ofertas.TryAdd(limpia, new OfertaEncontrada(limpia, plataforma, asunto, fecha));
                 }
             }
 
@@ -151,12 +162,49 @@ namespace My_Webhook.Services
             return null;
         }
 
-        private static bool EsEnlaceDeOferta(string url)
+        // Devuelve la URL canónica de la oferta, o null si el enlace no es una oferta.
+        private static string? NormalizarUrl(string url, string plataforma)
         {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return null;
+
             var minuscula = url.ToLowerInvariant();
             if (Excluir.Any(x => minuscula.Contains(x)))
-                return false;
-            return PistasDeOferta.Any(x => minuscula.Contains(x));
+                return null;
+
+            var ruta = uri.AbsolutePath.ToLowerInvariant();
+            if (ExtensionesDeRecurso.Any(ext => ruta.EndsWith(ext)))
+                return null;
+
+            var host = uri.Host.ToLowerInvariant();
+            if (host.StartsWith("images.") || host.StartsWith("static."))
+                return null;
+
+            // Sin parámetros de seguimiento (trackingId, refId, etc.)
+            var sinQuery = $"{uri.Scheme}://{uri.Host}{uri.AbsolutePath}";
+
+            switch (plataforma)
+            {
+                case "LinkedIn":
+                    // Las búsquedas (/jobs/search-results/) no tienen id de oferta: se descartan
+                    var idLinkedIn = RegexIdLinkedIn.Match(ruta);
+                    return idLinkedIn.Success
+                        ? $"https://www.linkedin.com/jobs/view/{idLinkedIn.Groups[1].Value}/"
+                        : null;
+
+                case "Indeed":
+                    var jk = RegexJkIndeed.Match(uri.Query);
+                    if (jk.Success)
+                        return $"https://{uri.Host}/viewjob?jk={jk.Groups[1].Value}";
+                    return ruta.Contains("viewjob") ? sinQuery : null;
+
+                case "Computrabajo":
+                    // Ofertas: /ofertas-de-trabajo/oferta-de-... ; "/ofertaunica/" no cuenta
+                    return ruta.Contains("/oferta-de-") ? sinQuery : null;
+
+                default: // Glassdoor
+                    return ruta.Contains("/job") ? sinQuery : null;
+            }
         }
     }
 }

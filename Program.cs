@@ -39,11 +39,19 @@ builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();
 
-// Crea la base de datos y la tabla Ofertas si no existen
-var fabrica = host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
-await using (var db = await fabrica.CreateDbContextAsync())
+// Aplica al arrancar las migraciones pendientes (crea o actualiza tablas sin borrar datos).
+// PostgreSQL no tiene migraciones en este proyecto: se omite para no aplicar scripts de SQL Server.
+var registrador = host.Services.GetRequiredService<ILogger<Program>>();
+if (proveedor.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
 {
-    await db.Database.EnsureCreatedAsync();
+    registrador.LogWarning("Proveedor PostgreSQL: las migraciones no se aplican automáticamente.");
+}
+else
+{
+    var fabrica = host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+    await using var db = await fabrica.CreateDbContextAsync();
+    await db.Database.MigrateAsync();
+    registrador.LogInformation("Migraciones de SQL Server aplicadas.");
 }
 
 host.Run();

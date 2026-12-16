@@ -67,7 +67,8 @@ namespace My_Webhook.Services
                             Modalidad: NombreDe(a.Modality, modalidades),
                             Seniority: NombreDe(a.Seniority, seniorities),
                             Categoria: busqueda.Categoria,
-                            IdExterno: item.Id);
+                            IdExterno: item.Id,
+                            ModalidadRemota: a.RemoteModality);
                     }
 
                     // Sin más páginas, o ya llegamos al límite configurado
@@ -200,6 +201,7 @@ namespace My_Webhook.Services
             [JsonPropertyName("title")] public string? Title { get; set; }
             [JsonPropertyName("description")] public string? Description { get; set; }
             [JsonPropertyName("countries")] public List<string>? Countries { get; set; }
+            [JsonPropertyName("remote_modality")] public string? RemoteModality { get; set; }
             [JsonPropertyName("published_at")] public long? PublishedAt { get; set; }
             [JsonPropertyName("location_cities")] public RelacionLista? LocationCities { get; set; }
             [JsonPropertyName("modality")] public Relacion? Modality { get; set; }

@@ -20,5 +20,9 @@ namespace My_Webhook.Data
         public string? Seniority { get; set; }
         public string? Categoria { get; set; }
         public string? IdExterno { get; set; }
+        public string? ModalidadRemota { get; set; }
+
+        // Motivo de la decisión del filtro de ubicación
+        public string? Motivo { get; set; }
     }
 }

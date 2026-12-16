@@ -44,6 +44,12 @@ builder.Services.AddSingleton(sp => new HttpClient
 });
 builder.Services.AddSingleton<IFuenteOfertas, GetOnBoardFuente>();
 
+// Filtro de ubicación y modalidad (sección Ubicacion + Datos/localidades.json)
+builder.Services.Configure<UbicacionOptions>(builder.Configuration.GetSection("Ubicacion"));
+builder.Services.AddSingleton<IFiltroUbicacion>(sp => new FiltroUbicacion(
+    sp.GetRequiredService<IOptions<UbicacionOptions>>().Value,
+    FiltroUbicacion.CargarLocalidades(Path.Combine(builder.Environment.ContentRootPath, "Datos", "localidades.json"))));
+
 builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 
 builder.Services.AddHostedService<Worker>();

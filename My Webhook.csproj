@@ -31,4 +31,9 @@
     <Folder Include="DTOs\" />
     <Folder Include="Services\" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Las pruebas tienen su propio proyecto: no se compilan dentro de la aplicación -->
+    <Compile Remove="Tests\**" />
+  </ItemGroup>
 </Project>

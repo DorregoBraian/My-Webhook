@@ -5,7 +5,7 @@ using My_Webhook.IServices;
 
 namespace My_Webhook.Services
 {
-    public class OfertasRepositorio(IDbContextFactory<AppDbContext> fabrica) : IOfertasRepositorio
+    public class OfertasRepositorio(IDbContextFactory<AppDbContext> fabrica, IFiltroUbicacion filtro) : IOfertasRepositorio
     {
         public async Task<IReadOnlyList<OfertaEncontrada>> GuardarNuevasAsync(
             IReadOnlyList<OfertaEncontrada> ofertas, CancellationToken ct)
@@ -29,22 +29,29 @@ namespace My_Webhook.Services
                 .ToList();
 
             var ahora = DateTimeOffset.Now;
-            db.Ofertas.AddRange(nuevas.Select(o => new OfertaRegistro
+            db.Ofertas.AddRange(nuevas.Select(o =>
             {
-                Url = o.Url,
-                Plataforma = o.Plataforma,
-                Asunto = o.Asunto.Length > 300 ? o.Asunto[..300] : o.Asunto,
-                FechaAlerta = o.Fecha,
-                FechaRegistro = ahora,
-                Estado = "nueva",
-                Titulo = o.Titulo,
-                Descripcion = o.Descripcion,
-                Pais = o.Pais,
-                Ciudades = o.Ciudades,
-                Modalidad = o.Modalidad,
-                Seniority = o.Seniority,
-                Categoria = o.Categoria,
-                IdExterno = o.IdExterno
+                // Cada oferta nueva pasa por el filtro de ubicación antes de guardarse
+                var decision = filtro.Evaluar(o);
+                return new OfertaRegistro
+                {
+                    Url = o.Url,
+                    Plataforma = o.Plataforma,
+                    Asunto = o.Asunto.Length > 300 ? o.Asunto[..300] : o.Asunto,
+                    FechaAlerta = o.Fecha,
+                    FechaRegistro = ahora,
+                    Estado = decision.Estado,
+                    Motivo = decision.Motivo,
+                    Titulo = o.Titulo,
+                    Descripcion = o.Descripcion,
+                    Pais = o.Pais,
+                    Ciudades = o.Ciudades,
+                    Modalidad = o.Modalidad,
+                    Seniority = o.Seniority,
+                    Categoria = o.Categoria,
+                    IdExterno = o.IdExterno,
+                    ModalidadRemota = o.ModalidadRemota
+                };
             }));
 
             await db.SaveChangesAsync(ct);

@@ -35,6 +35,15 @@ namespace My_Webhook.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<string>("Categoria")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Ciudades")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Descripcion")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -46,10 +55,25 @@ namespace My_Webhook.Migrations
                     b.Property<DateTimeOffset>("FechaRegistro")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("IdExterno")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Modalidad")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Pais")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Plataforma")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Seniority")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Titulo")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Url")
                         .IsRequired()

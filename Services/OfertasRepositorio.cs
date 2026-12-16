@@ -7,7 +7,10 @@ namespace My_Webhook.Services
 {
     public class OfertasRepositorio(IDbContextFactory<AppDbContext> fabrica, IFiltroUbicacion filtro) : IOfertasRepositorio
     {
-        public async Task<IReadOnlyList<OfertaEncontrada>> GuardarNuevasAsync(
+        // Estados que siguen pendientes de tu decisión
+        private static readonly string[] EstadosPendientes = ["aceptada", "revisar"];
+
+        public async Task<IReadOnlyList<OfertaRegistro>> GuardarNuevasAsync(
             IReadOnlyList<OfertaEncontrada> ofertas, CancellationToken ct)
         {
             if (ofertas.Count == 0)
@@ -29,7 +32,7 @@ namespace My_Webhook.Services
                 .ToList();
 
             var ahora = DateTimeOffset.Now;
-            db.Ofertas.AddRange(nuevas.Select(o =>
+            var registros = nuevas.Select(o =>
             {
                 // Cada oferta nueva pasa por el filtro de ubicación antes de guardarse
                 var decision = filtro.Evaluar(o);
@@ -52,10 +55,25 @@ namespace My_Webhook.Services
                     IdExterno = o.IdExterno,
                     ModalidadRemota = o.ModalidadRemota
                 };
-            }));
+            }).ToList();
 
+            db.Ofertas.AddRange(registros);
             await db.SaveChangesAsync(ct);
-            return nuevas;
+            return registros;
+        }
+
+        public async Task<bool> RegistrarDecisionAsync(int id, string nuevoEstado, CancellationToken ct)
+        {
+            await using var db = await fabrica.CreateDbContextAsync(ct);
+
+            var oferta = await db.Ofertas
+                .FirstOrDefaultAsync(o => o.Id == id && EstadosPendientes.Contains(o.Estado), ct);
+            if (oferta is null)
+                return false;
+
+            oferta.Estado = nuevoEstado;
+            await db.SaveChangesAsync(ct);
+            return true;
         }
     }
 }

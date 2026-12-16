@@ -80,18 +80,83 @@ namespace My_Webhook.Services
         public Task ResponderBotonAsync(string callbackId, string texto, CancellationToken ct) =>
             PostAsync("answerCallbackQuery", new { callback_query_id = callbackId, text = texto }, ct);
 
-        private async Task PostAsync(string metodo, object cuerpo, CancellationToken ct)
-        {
-            // No se registra la URL: contiene el token del bot
-            using var respuesta = await _http.PostAsJsonAsync(
-                $"bot{_opciones.BotToken}/{metodo}", cuerpo, OpcionesEnvio, ct);
+        // Envía un mensaje de texto plano (sin formato)
+        public Task EnviarTextoAsync(string texto, CancellationToken ct) =>
+            PostAsync("sendMessage", new { chat_id = _opciones.ChatId, text = texto, disable_web_page_preview = true }, ct);
 
-            if (!respuesta.IsSuccessStatusCode)
+        // Envía una foto (por ejemplo la captura de la oferta) con un texto de pie.
+        public async Task EnviarFotoAsync(string rutaFoto, string pie, CancellationToken ct)
+        {
+            var bytes = await File.ReadAllBytesAsync(rutaFoto, ct);
+
+            // Se crea el contenido en cada intento: HttpClient lo libera al enviarlo
+            HttpContent CrearContenido()
             {
+                var contenido = new MultipartFormDataContent
+                {
+                    { new StringContent(_opciones.ChatId), "chat_id" },
+                    { new StringContent(pie), "caption" },
+                };
+                var archivo = new ByteArrayContent(bytes);
+                archivo.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                contenido.Add(archivo, "photo", Path.GetFileName(rutaFoto));
+                return contenido;
+            }
+
+            await PostConReintentosAsync("sendPhoto", CrearContenido, ct);
+        }
+
+        private const int MaxIntentos = 3;
+
+        private Task PostAsync(string metodo, object cuerpo, CancellationToken ct) =>
+            PostConReintentosAsync(metodo, () => JsonContent.Create(cuerpo, options: OpcionesEnvio), ct);
+
+        // Reintenta errores de red, 429 (demasiadas llamadas) y 5xx. Otros errores 4xx no se reintentan.
+        private async Task PostConReintentosAsync(string metodo, Func<HttpContent> crearContenido, CancellationToken ct)
+        {
+            for (var intento = 1; ; intento++)
+            {
+                var (exito, transitorio, espera) = await IntentarPostAsync(metodo, crearContenido(), intento, ct);
+                if (exito)
+                    return;
+
+                if (!transitorio || intento >= MaxIntentos)
+                    throw new HttpRequestException($"Telegram no respondió bien a {metodo} tras {intento} intento(s).");
+
+                logger.LogWarning("Reintento {Intento} de {Metodo} en {Espera}", intento + 1, metodo, espera);
+                await Task.Delay(espera, ct);
+            }
+        }
+
+        private async Task<(bool Exito, bool Transitorio, TimeSpan Espera)> IntentarPostAsync(
+            string metodo, HttpContent contenido, int intento, CancellationToken ct)
+        {
+            try
+            {
+                // No se registra la URL: contiene el token del bot
+                using var respuesta = await _http.PostAsync($"bot{_opciones.BotToken}/{metodo}", contenido, ct);
+                if (respuesta.IsSuccessStatusCode)
+                    return (true, false, TimeSpan.Zero);
+
+                var codigo = (int)respuesta.StatusCode;
                 var detalle = await respuesta.Content.ReadAsStringAsync(ct);
-                logger.LogWarning("Telegram respondió {Codigo} en {Metodo}: {Detalle}",
-                    (int)respuesta.StatusCode, metodo, detalle);
-                respuesta.EnsureSuccessStatusCode();
+                logger.LogWarning("Telegram respondió {Codigo} en {Metodo} (intento {Intento}): {Detalle}",
+                    codigo, metodo, intento, detalle);
+
+                var transitorio = codigo == 429 || codigo >= 500;
+                var espera = respuesta.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(3 * intento);
+                return (false, transitorio, espera);
+            }
+            catch (HttpRequestException ex)
+            {
+                logger.LogWarning(ex, "Error de red con Telegram en {Metodo} (intento {Intento})", metodo, intento);
+                return (false, true, TimeSpan.FromSeconds(3 * intento));
+            }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Tiempo de espera agotado (no es cancelación del servicio)
+                logger.LogWarning("Tiempo agotado con Telegram en {Metodo} (intento {Intento})", metodo, intento);
+                return (false, true, TimeSpan.FromSeconds(3 * intento));
             }
         }
 

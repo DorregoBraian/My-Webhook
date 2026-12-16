@@ -1,9 +1,7 @@
-using My_Webhook.DTOs;
-
 namespace My_Webhook.IServices
 {
-    public interface IAlertasGmail
+    // Fuente de ofertas basada en las alertas de Gmail
+    public interface IAlertasGmail : IFuenteOfertas
     {
-        Task<IReadOnlyList<OfertaEncontrada>> ObtenerOfertasAsync(CancellationToken ct);
     }
 }

@@ -10,5 +10,15 @@ namespace My_Webhook.Data
         public DateTimeOffset FechaAlerta { get; set; }
         public DateTimeOffset FechaRegistro { get; set; }
         public string Estado { get; set; } = "nueva";
+
+        // Datos de la oferta. Son nulos en las ofertas que llegan solo por correo.
+        public string? Titulo { get; set; }
+        public string? Descripcion { get; set; }
+        public string? Pais { get; set; }
+        public string? Ciudades { get; set; }
+        public string? Modalidad { get; set; }
+        public string? Seniority { get; set; }
+        public string? Categoria { get; set; }
+        public string? IdExterno { get; set; }
     }
 }

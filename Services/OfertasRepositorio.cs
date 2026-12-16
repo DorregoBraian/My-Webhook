@@ -36,7 +36,15 @@ namespace My_Webhook.Services
                 Asunto = o.Asunto.Length > 300 ? o.Asunto[..300] : o.Asunto,
                 FechaAlerta = o.Fecha,
                 FechaRegistro = ahora,
-                Estado = "nueva"
+                Estado = "nueva",
+                Titulo = o.Titulo,
+                Descripcion = o.Descripcion,
+                Pais = o.Pais,
+                Ciudades = o.Ciudades,
+                Modalidad = o.Modalidad,
+                Seniority = o.Seniority,
+                Categoria = o.Categoria,
+                IdExterno = o.IdExterno
             }));
 
             await db.SaveChangesAsync(ct);

@@ -5,7 +5,7 @@ namespace My_Webhook
     public class Worker(
         ILogger<Worker> logger,
         IConfiguration config,
-        IAlertasGmail alertas,
+        IEnumerable<IFuenteOfertas> fuentes,
         IOfertasRepositorio repositorio) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,28 +38,33 @@ namespace My_Webhook
             return candidata > ahora ? candidata : candidata.AddDays(1);
         }
 
-        // Un ciclo: lee las alertas de Gmail y guarda en la base solo las ofertas nuevas.
+        // Un ciclo: consulta cada fuente (Gmail, Get on Board) y guarda solo las ofertas nuevas.
+        // Si una fuente falla, las demás igual se ejecutan.
         private async Task EjecutarCicloAsync(CancellationToken ct)
         {
-            try
+            foreach (var fuente in fuentes)
             {
-                logger.LogInformation("Ciclo iniciado: buscando alertas en Gmail");
-
-                var encontradas = await alertas.ObtenerOfertasAsync(ct);
-                logger.LogInformation("Ofertas encontradas en Gmail: {Cantidad}", encontradas.Count);
-
-                var nuevas = await repositorio.GuardarNuevasAsync(encontradas, ct);
-                logger.LogInformation("Ofertas nuevas guardadas: {Cantidad}", nuevas.Count);
-
-                foreach (var oferta in nuevas)
+                var nombre = fuente.GetType().Name;
+                try
                 {
-                    logger.LogInformation("[{Plataforma}] {Url} | {Asunto}",
-                        oferta.Plataforma, oferta.Url, oferta.Asunto);
+                    logger.LogInformation("Ciclo iniciado: buscando ofertas en {Fuente}", nombre);
+
+                    var encontradas = await fuente.ObtenerOfertasAsync(ct);
+                    logger.LogInformation("Ofertas encontradas en {Fuente}: {Cantidad}", nombre, encontradas.Count);
+
+                    var nuevas = await repositorio.GuardarNuevasAsync(encontradas, ct);
+                    logger.LogInformation("Ofertas nuevas guardadas de {Fuente}: {Cantidad}", nombre, nuevas.Count);
+
+                    foreach (var oferta in nuevas)
+                    {
+                        logger.LogInformation("[{Plataforma}] {Url} | {Asunto}",
+                            oferta.Plataforma, oferta.Url, oferta.Asunto);
+                    }
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogError(ex, "Error en el ciclo");
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Error en la fuente {Fuente}", nombre);
+                }
             }
         }
     }

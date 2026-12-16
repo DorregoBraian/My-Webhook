@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using My_Webhook;
 using My_Webhook.Data;
 using My_Webhook.DTOs;
@@ -32,7 +33,17 @@ builder.Services.AddDbContextFactory<AppDbContext>(opciones =>
 });
 
 builder.Services.Configure<GmailOptions>(builder.Configuration.GetSection("Gmail"));
+builder.Services.Configure<GetOnBoardOptions>(builder.Configuration.GetSection("GetOnBoard"));
+
+// Fuentes de ofertas: Gmail (alertas) y Get on Board (API pública, sin clave)
 builder.Services.AddSingleton<IAlertasGmail, GmailAlertasService>();
+builder.Services.AddSingleton<IFuenteOfertas>(sp => sp.GetRequiredService<IAlertasGmail>());
+builder.Services.AddSingleton(sp => new HttpClient
+{
+    BaseAddress = new Uri(sp.GetRequiredService<IOptions<GetOnBoardOptions>>().Value.BaseUrl)
+});
+builder.Services.AddSingleton<IFuenteOfertas, GetOnBoardFuente>();
+
 builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 
 builder.Services.AddHostedService<Worker>();

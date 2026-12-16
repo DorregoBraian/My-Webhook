@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using My_Webhook;
 using My_Webhook.Data;
 using My_Webhook.DTOs;
@@ -32,18 +33,42 @@ builder.Services.AddDbContextFactory<AppDbContext>(opciones =>
 });
 
 builder.Services.Configure<GmailOptions>(builder.Configuration.GetSection("Gmail"));
+builder.Services.Configure<GetOnBoardOptions>(builder.Configuration.GetSection("GetOnBoard"));
+
+// Fuentes de ofertas: Gmail (alertas) y Get on Board (API pública, sin clave)
 builder.Services.AddSingleton<IAlertasGmail, GmailAlertasService>();
+builder.Services.AddSingleton<IFuenteOfertas>(sp => sp.GetRequiredService<IAlertasGmail>());
+builder.Services.AddSingleton(sp => new HttpClient
+{
+    BaseAddress = new Uri(sp.GetRequiredService<IOptions<GetOnBoardOptions>>().Value.BaseUrl)
+});
+builder.Services.AddSingleton<IFuenteOfertas, GetOnBoardFuente>();
+
+// Filtro de ubicación y modalidad (sección Ubicacion + Datos/localidades.json)
+builder.Services.Configure<UbicacionOptions>(builder.Configuration.GetSection("Ubicacion"));
+builder.Services.AddSingleton<IFiltroUbicacion>(sp => new FiltroUbicacion(
+    sp.GetRequiredService<IOptions<UbicacionOptions>>().Value,
+    FiltroUbicacion.CargarLocalidades(Path.Combine(builder.Environment.ContentRootPath, "Datos", "localidades.json"))));
+
 builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();
 
-// Crea la base de datos y la tabla Ofertas si no existen
-var fabrica = host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
-await using (var db = await fabrica.CreateDbContextAsync())
+// Aplica al arrancar las migraciones pendientes (crea o actualiza tablas sin borrar datos).
+// PostgreSQL no tiene migraciones en este proyecto: se omite para no aplicar scripts de SQL Server.
+var registrador = host.Services.GetRequiredService<ILogger<Program>>();
+if (proveedor.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
 {
-    await db.Database.EnsureCreatedAsync();
+    registrador.LogWarning("Proveedor PostgreSQL: las migraciones no se aplican automáticamente.");
+}
+else
+{
+    var fabrica = host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+    await using var db = await fabrica.CreateDbContextAsync();
+    await db.Database.MigrateAsync();
+    registrador.LogInformation("Migraciones de SQL Server aplicadas.");
 }
 
 host.Run();

@@ -61,6 +61,12 @@ namespace My_Webhook.Migrations
                     b.Property<string>("Modalidad")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ModalidadRemota")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Motivo")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Pais")
                         .HasColumnType("nvarchar(max)");
 

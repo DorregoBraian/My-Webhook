@@ -1,4 +1,5 @@
 using My_Webhook.IServices;
+using My_Webhook.Services;
 
 namespace My_Webhook
 {
@@ -6,7 +7,8 @@ namespace My_Webhook
         ILogger<Worker> logger,
         IConfiguration config,
         IEnumerable<IFuenteOfertas> fuentes,
-        IOfertasRepositorio repositorio) : BackgroundService
+        IOfertasRepositorio repositorio,
+        TelegramCliente telegram) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -38,6 +40,26 @@ namespace My_Webhook
             return candidata > ahora ? candidata : candidata.AddDays(1);
         }
 
+        // Avisa por Telegram solo de las ofertas aceptadas y de las que quedaron para revisar.
+        // Un error al enviar un mensaje no corta el envío de los demás.
+        private async Task AvisarPorTelegramAsync(IReadOnlyList<Data.OfertaRegistro> nuevas, CancellationToken ct)
+        {
+            if (!telegram.Configurado)
+                return;
+
+            foreach (var oferta in nuevas.Where(o => o.Estado is "aceptada" or "revisar"))
+            {
+                try
+                {
+                    await telegram.EnviarOfertaAsync(oferta, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "No se pudo enviar la oferta {Id} a Telegram", oferta.Id);
+                }
+            }
+        }
+
         // Un ciclo: consulta cada fuente (Gmail, Get on Board) y guarda solo las ofertas nuevas.
         // Si una fuente falla, las demás igual se ejecutan.
         private async Task EjecutarCicloAsync(CancellationToken ct)
@@ -57,9 +79,11 @@ namespace My_Webhook
 
                     foreach (var oferta in nuevas)
                     {
-                        logger.LogInformation("[{Plataforma}] {Url} | {Asunto}",
-                            oferta.Plataforma, oferta.Url, oferta.Asunto);
+                        logger.LogInformation("[{Plataforma}] {Estado} {Url} | {Asunto}",
+                            oferta.Plataforma, oferta.Estado, oferta.Url, oferta.Asunto);
                     }
+
+                    await AvisarPorTelegramAsync(nuevas, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

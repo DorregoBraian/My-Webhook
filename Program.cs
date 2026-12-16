@@ -52,6 +52,11 @@ builder.Services.AddSingleton<IFiltroUbicacion>(sp => new FiltroUbicacion(
 
 builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 
+// Telegram: avisos de ofertas y botones "Me interesa" / "Descartar"
+builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection("Telegram"));
+builder.Services.AddSingleton<TelegramCliente>();
+builder.Services.AddHostedService<TelegramBotService>();
+
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();

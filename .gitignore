@@ -10,6 +10,7 @@ obj/
 
 # Logs generados por el programa
 logs/
+capturas/
 *.log
 
 # Secretos: tokens, credenciales de Google, contraseñas

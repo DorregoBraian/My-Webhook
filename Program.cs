@@ -55,6 +55,10 @@ builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 // Telegram: avisos de ofertas y botones "Me interesa" / "Descartar"
 builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection("Telegram"));
 builder.Services.AddSingleton<TelegramCliente>();
+
+// Postulación: Playwright abre la oferta y saca una captura (nunca se postula solo)
+builder.Services.Configure<PostulacionOptions>(builder.Configuration.GetSection("Postulacion"));
+builder.Services.AddSingleton<PostulacionService>();
 builder.Services.AddHostedService<TelegramBotService>();
 
 builder.Services.AddHostedService<Worker>();

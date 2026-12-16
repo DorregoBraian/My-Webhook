@@ -7,6 +7,7 @@ namespace My_Webhook.Services
     public class TelegramBotService(
         TelegramCliente telegram,
         IOfertasRepositorio repositorio,
+        PostulacionService postulacion,
         ILogger<TelegramBotService> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken ct)
@@ -74,6 +75,35 @@ namespace My_Webhook.Services
 
             await telegram.ResponderBotonAsync(boton.Id,
                 guardado ? "Guardado" : "Esta oferta ya no está pendiente", ct);
+
+            // "Me interesa": preparamos la postulación (captura de la oferta). No se envía nada.
+            if (guardado && nuevoEstado == "aprobada")
+                await PrepararPostulacionAsync(id, ct);
+        }
+
+        private async Task PrepararPostulacionAsync(int id, CancellationToken ct)
+        {
+            try
+            {
+                var oferta = await repositorio.ObtenerAsync(id, ct);
+                if (oferta is null)
+                    return;
+
+                var resultado = await postulacion.PrepararAsync(oferta, ct);
+                var pie =
+                    $"Postulación preparada (NO enviada).\n" +
+                    $"{oferta.Asunto}\n" +
+                    $"Botón de postulación encontrado: {(resultado.BotonEncontrado ? "sí" : "no")}\n" +
+                    $"{oferta.Url}";
+
+                await telegram.EnviarFotoAsync(resultado.RutaCaptura, pie, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "No se pudo preparar la postulación de la oferta {Id}", id);
+                await telegram.EnviarTextoAsync(
+                    $"No pude preparar la postulación de la oferta {id}. Revisá el log.", ct);
+            }
         }
     }
 }

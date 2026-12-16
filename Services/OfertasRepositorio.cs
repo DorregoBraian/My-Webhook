@@ -75,5 +75,11 @@ namespace My_Webhook.Services
             await db.SaveChangesAsync(ct);
             return true;
         }
+
+        public async Task<OfertaRegistro?> ObtenerAsync(int id, CancellationToken ct)
+        {
+            await using var db = await fabrica.CreateDbContextAsync(ct);
+            return await db.Ofertas.FirstOrDefaultAsync(o => o.Id == id, ct);
+        }
     }
 }

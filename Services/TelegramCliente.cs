@@ -68,7 +68,7 @@ namespace My_Webhook.Services
         {
             // Solo pedimos los botones (callback_query); el JSON va codificado para la URL
             var solo = Uri.EscapeDataString("[\"callback_query\"]");
-            var url = $"bot{_opciones.BotToken}/getUpdates?timeout=25&allowed_updates={solo}";
+            var url = $"/bot{_opciones.BotToken}/getUpdates?timeout=25&allowed_updates={solo}";
             if (offset is not null)
                 url += $"&offset={offset}";
 
@@ -134,7 +134,7 @@ namespace My_Webhook.Services
             try
             {
                 // No se registra la URL: contiene el token del bot
-                using var respuesta = await _http.PostAsync($"bot{_opciones.BotToken}/{metodo}", contenido, ct);
+                using var respuesta = await _http.PostAsync($"/bot{_opciones.BotToken}/{metodo}", contenido, ct);
                 if (respuesta.IsSuccessStatusCode)
                     return (true, false, TimeSpan.Zero);
 

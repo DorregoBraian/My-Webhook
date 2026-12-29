@@ -76,6 +76,27 @@ namespace My_Webhook.Services
             return true;
         }
 
+        public async Task<IReadOnlyList<OfertaEncontrada>> SoloNuevasAsync(
+            IReadOnlyList<OfertaEncontrada> ofertas, CancellationToken ct)
+        {
+            if (ofertas.Count == 0)
+                return [];
+
+            await using var db = await fabrica.CreateDbContextAsync(ct);
+
+            var urls = ofertas.Select(o => o.Url).Distinct().ToList();
+            var existentes = await db.Ofertas
+                .Where(o => urls.Contains(o.Url))
+                .Select(o => o.Url)
+                .ToListAsync(ct);
+            var conocidas = new HashSet<string>(existentes, StringComparer.OrdinalIgnoreCase);
+
+            return ofertas
+                .Where(o => !conocidas.Contains(o.Url))
+                .DistinctBy(o => o.Url, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
         public async Task<OfertaRegistro?> ObtenerAsync(int id, CancellationToken ct)
         {
             await using var db = await fabrica.CreateDbContextAsync(ct);

@@ -12,6 +12,10 @@ namespace My_Webhook.IServices
         // Registra la decisión del usuario (aprobada o rechazada). Solo si la oferta sigue pendiente.
         Task<bool> RegistrarDecisionAsync(int id, string nuevoEstado, CancellationToken ct);
 
+        // Devuelve solo las ofertas cuya URL todavía no está guardada
+        Task<IReadOnlyList<OfertaEncontrada>> SoloNuevasAsync(
+            IReadOnlyList<OfertaEncontrada> ofertas, CancellationToken ct);
+
         // Devuelve la oferta por su Id (o null si no existe)
         Task<OfertaRegistro?> ObtenerAsync(int id, CancellationToken ct);
     }

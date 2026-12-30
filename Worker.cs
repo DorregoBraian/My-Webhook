@@ -8,6 +8,7 @@ namespace My_Webhook
         IConfiguration config,
         IEnumerable<IFuenteOfertas> fuentes,
         IOfertasRepositorio repositorio,
+        EnriquecedorOfertas enriquecedor,
         TelegramCliente telegram) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -74,7 +75,11 @@ namespace My_Webhook
                     var encontradas = await fuente.ObtenerOfertasAsync(ct);
                     logger.LogInformation("Ofertas encontradas en {Fuente}: {Cantidad}", nombre, encontradas.Count);
 
-                    var nuevas = await repositorio.GuardarNuevasAsync(encontradas, ct);
+                    // Solo se leen las páginas de las ofertas que todavía no están guardadas
+                    var sinGuardar = await repositorio.SoloNuevasAsync(encontradas, ct);
+                    var completas = await enriquecedor.EnriquecerAsync(sinGuardar, ct);
+
+                    var nuevas = await repositorio.GuardarNuevasAsync(completas, ct);
                     logger.LogInformation("Ofertas nuevas guardadas de {Fuente}: {Cantidad}", nombre, nuevas.Count);
 
                     foreach (var oferta in nuevas)

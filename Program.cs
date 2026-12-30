@@ -56,6 +56,11 @@ builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection("Telegram"));
 builder.Services.AddSingleton<TelegramCliente>();
 
+// Lectura de las páginas de las ofertas de Gmail (datos de ciudad, modalidad, descripción)
+builder.Services.Configure<LecturaOptions>(builder.Configuration.GetSection("Lectura"));
+builder.Services.AddSingleton<ILectorPaginas, LectorPaginas>();
+builder.Services.AddSingleton<EnriquecedorOfertas>();
+
 // Postulación: Playwright abre la oferta y saca una captura (nunca se postula solo)
 builder.Services.Configure<PostulacionOptions>(builder.Configuration.GetSection("Postulacion"));
 builder.Services.AddSingleton<PostulacionService>();

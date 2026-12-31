@@ -53,6 +53,7 @@ namespace My_Webhook.Services
                     Ciudades = datos.Ciudades ?? oferta.Ciudades,
                     Modalidad = datos.Modalidad ?? oferta.Modalidad,
                     ModalidadRemota = datos.ModalidadRemota ?? oferta.ModalidadRemota,
+                    Empresa = datos.Empresa ?? oferta.Empresa,
                 });
             }
 

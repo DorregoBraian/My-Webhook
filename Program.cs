@@ -56,6 +56,22 @@ builder.Services.AddSingleton<IOfertasRepositorio, OfertasRepositorio>();
 builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection("Telegram"));
 builder.Services.AddSingleton<TelegramCliente>();
 
+// Puntuación IA local: CV en PDF + Ollama en la propia PC (los datos no salen del equipo)
+builder.Services.Configure<IaOptions>(builder.Configuration.GetSection("IA"));
+builder.Services.AddSingleton<CurriculumProvider>();
+builder.Services.AddSingleton<IAiPuntuador>(sp =>
+{
+    var ia = sp.GetRequiredService<IOptions<IaOptions>>().Value;
+    var http = new HttpClient
+    {
+        BaseAddress = new Uri(ia.OllamaBaseUrl),
+        Timeout = TimeSpan.FromSeconds(ia.TimeoutSegundos),
+    };
+    return new OllamaPuntuador(http, sp.GetRequiredService<IOptions<IaOptions>>(),
+        sp.GetRequiredService<CurriculumProvider>(),
+        sp.GetRequiredService<ILogger<OllamaPuntuador>>());
+});
+
 // Lectura de las páginas de las ofertas de Gmail (datos de ciudad, modalidad, descripción)
 builder.Services.Configure<LecturaOptions>(builder.Configuration.GetSection("Lectura"));
 builder.Services.AddSingleton<ILectorPaginas, LectorPaginas>();

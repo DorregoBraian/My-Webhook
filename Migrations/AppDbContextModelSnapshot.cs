@@ -44,6 +44,9 @@ namespace My_Webhook.Migrations
                     b.Property<string>("Descripcion")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("Empresa")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -92,6 +95,71 @@ namespace My_Webhook.Migrations
                         .IsUnique();
 
                     b.ToTable("Ofertas", (string)null);
+                });
+
+            modelBuilder.Entity("My_Webhook.Data.PuntuacionIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Brechas")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("Fecha")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Fortalezas")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FuenteCv")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Modelo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OfertaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Puntuacion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Resumen")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("VersionCv")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfertaId", "FuenteCv");
+
+                    b.ToTable("PuntuacionesIa", (string)null);
+                });
+
+            modelBuilder.Entity("My_Webhook.Data.PuntuacionIa", b =>
+                {
+                    b.HasOne("My_Webhook.Data.OfertaRegistro", "Oferta")
+                        .WithMany("PuntuacionesIa")
+                        .HasForeignKey("OfertaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Oferta");
+                });
+
+            modelBuilder.Entity("My_Webhook.Data.OfertaRegistro", b =>
+                {
+                    b.Navigation("PuntuacionesIa");
                 });
 #pragma warning restore 612, 618
         }

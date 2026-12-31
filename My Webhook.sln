@@ -5,9 +5,7 @@ VisualStudioVersion = 18.12.12412.261
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "My Webhook", "My Webhook.csproj", "{1194AE3D-1DE7-41CC-AAD1-6393CBDD7164}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "My Webhook.Tests", "Tests\My Webhook.Tests\My Webhook.Tests.csproj", "{D3377374-14C5-43FF-9FDE-08903616BE4A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "My Webhook.Tests", "My Webhook.Tests\My Webhook.Tests.csproj", "{D3377374-14C5-43FF-9FDE-08903616BE4A}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -46,9 +44,6 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(NestedProjects) = preSolution
-		{D3377374-14C5-43FF-9FDE-08903616BE4A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {190AE05F-4346-4E45-8C77-F6407A8F65D8}

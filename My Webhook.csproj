@@ -35,8 +35,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Las pruebas tienen su propio proyecto: no se compilan dentro de la aplicación -->
-    <Compile Remove="Tests\**" />
+    <!-- Las pruebas están en un proyecto hermano y no se compilan dentro de la aplicación. -->
+    <Compile Remove="My Webhook.Tests\**" />
 
     <!-- Los CV permanecen ignorados por Git, pero acompañan al ejecutable en la PC configurada. -->
     <None Update="Data CV\*.pdf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

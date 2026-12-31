@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\My Webhook.csproj" />
+    <ProjectReference Include="..\My Webhook.csproj" />
   </ItemGroup>
 
 </Project>

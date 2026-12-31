@@ -1,3 +1,4 @@
+using My_Webhook.DTOs;
 using My_Webhook.IServices;
 
 namespace My_Webhook.Services
@@ -8,6 +9,7 @@ namespace My_Webhook.Services
         TelegramCliente telegram,
         IOfertasRepositorio repositorio,
         PostulacionService postulacion,
+        IAiPuntuador puntuador,
         ILogger<TelegramBotService> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken ct)
@@ -58,6 +60,13 @@ namespace My_Webhook.Services
                 return;
             }
 
+            // Botón puntual: volver a puntuar la oferta con el CV visual
+            if (partes[0] == "visual")
+            {
+                await AnalizarConCvVisualAsync(boton.Id, id, ct);
+                return;
+            }
+
             var nuevoEstado = partes[0] switch
             {
                 "aceptar" => "aprobada",
@@ -80,6 +89,65 @@ namespace My_Webhook.Services
             if (guardado && nuevoEstado == "aprobada")
                 await PrepararPostulacionAsync(id, ct);
         }
+
+        // Puntúa una oferta ya guardada con el CV visual y manda el resultado por Telegram.
+        private async Task AnalizarConCvVisualAsync(string callbackId, int id, CancellationToken ct)
+        {
+            if (!puntuador.Habilitada)
+            {
+                await telegram.ResponderBotonAsync(callbackId, "La IA está deshabilitada en la configuración", ct);
+                return;
+            }
+
+            await telegram.ResponderBotonAsync(callbackId, "Analizando con el CV visual...", ct);
+
+            try
+            {
+                var oferta = await repositorio.ObtenerAsync(id, ct);
+                if (oferta is null)
+                {
+                    await telegram.EnviarTextoAsync($"No encontré la oferta {id}.", ct);
+                    return;
+                }
+
+                var resultado = await puntuador.PuntuarAsync(AOfertaEncontrada(oferta), TipoCv.Visual, ct);
+                if (resultado is null)
+                {
+                    await telegram.EnviarTextoAsync(
+                        $"No pude puntuar la oferta {id} con el CV visual. ¿Está encendido Ollama?", ct);
+                    return;
+                }
+
+                await repositorio.GuardarPuntuacionAsync(id, resultado, ct);
+
+                // Se envía el resultado recién calculado
+                await telegram.EnviarPuntuacionVisualAsync(
+                    oferta.Id, oferta.Titulo ?? oferta.Asunto, resultado, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "No se pudo analizar la oferta {Id} con el CV visual", id);
+                await telegram.EnviarTextoAsync(
+                    $"No pude analizar la oferta {id} con el CV visual. Revisá el log.", ct);
+            }
+        }
+
+        // Reconstruye la oferta encontrada a partir del registro guardado, para volver a puntuarla.
+        private static OfertaEncontrada AOfertaEncontrada(Data.OfertaRegistro o) => new(
+            Url: o.Url,
+            Plataforma: o.Plataforma,
+            Asunto: o.Asunto,
+            Fecha: o.FechaAlerta,
+            Titulo: o.Titulo,
+            Descripcion: o.Descripcion,
+            Pais: o.Pais,
+            Ciudades: o.Ciudades,
+            Modalidad: o.Modalidad,
+            Seniority: o.Seniority,
+            Categoria: o.Categoria,
+            Empresa: o.Empresa,
+            IdExterno: o.IdExterno,
+            ModalidadRemota: o.ModalidadRemota);
 
         private async Task PrepararPostulacionAsync(int id, CancellationToken ct)
         {

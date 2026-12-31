@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,18 +20,20 @@ namespace My_Webhook.Services
         };
 
         private readonly TelegramOptions _opciones = opciones.Value;
+        // Usar HttpClient sin BaseAddress para evitar conflictos con URLs de Telegram que empiezan con /bot{token}
+        // y construimos las URLs completas manualmente
         private readonly HttpClient _http = new()
         {
-            BaseAddress = new Uri("https://api.telegram.org/"),
             Timeout = TimeSpan.FromSeconds(60),
         };
+        private readonly string _baseTelegramUrl = "https://api.telegram.org";
 
         public string ChatId => _opciones.ChatId;
 
         public bool Configurado =>
             !string.IsNullOrWhiteSpace(_opciones.BotToken) && !string.IsNullOrWhiteSpace(_opciones.ChatId);
 
-        // Envía la oferta con dos botones: "Me interesa" y "Descartar"
+        // Envía la oferta con botones: "Me interesa", "Descartar" y "Analizar con CV visual".
         public async Task EnviarOfertaAsync(OfertaRegistro oferta, CancellationToken ct)
         {
             var estado = oferta.Estado == "aceptada" ? "✅ Aceptada" : "⚠️ Revisar";
@@ -39,6 +42,7 @@ namespace My_Webhook.Services
                 $"{H(oferta.Plataforma)} · {H(oferta.Categoria ?? "-")} · {H(oferta.Seniority ?? "-")}\n" +
                 $"📍 {H(oferta.Ciudades ?? oferta.Pais ?? "sin ubicación")}\n" +
                 $"{estado}: {H(oferta.Motivo ?? "")}\n" +
+                TextoPuntuacion(oferta) +
                 H(oferta.Url);
 
             var cuerpo = new
@@ -55,6 +59,10 @@ namespace My_Webhook.Services
                         {
                             new { text = "✅ Me interesa", callback_data = $"aceptar:{oferta.Id}" },
                             new { text = "❌ Descartar", callback_data = $"descartar:{oferta.Id}" },
+                        },
+                        new[]
+                        {
+                            new { text = "🤖 Analizar con CV visual", callback_data = $"visual:{oferta.Id}" },
                         }
                     }
                 }
@@ -63,16 +71,61 @@ namespace My_Webhook.Services
             await PostAsync("sendMessage", cuerpo, ct);
         }
 
+        // Línea de compatibilidad con el CV: la puntuación ATS (o "no disponible").
+        // La puntuación con CV visual se agrega aparte, como mensaje propio.
+        private static string TextoPuntuacion(OfertaRegistro oferta)
+        {
+            var puntuacion = oferta.PuntuacionesIa?
+                .Where(p => p.FuenteCv == "ATS")
+                .OrderByDescending(p => p.Fecha)
+                .FirstOrDefault();
+
+            if (puntuacion is null)
+                return "🤖 Compatibilidad con mi CV: no disponible\n";
+
+            var texto = $"🤖 Compatibilidad con mi CV: {puntuacion.Puntuacion}/100";
+            if (!string.IsNullOrWhiteSpace(puntuacion.Resumen))
+                texto += $"\n💡 {H(puntuacion.Resumen)}";
+            return texto + "\n";
+        }
+
+        // Envía solo la puntuación con CV visual de una oferta (respuesta al botón).
+        public Task EnviarPuntuacionVisualAsync(int ofertaId, string titulo, DTOs.ResultadoPuntuacionIa resultado, CancellationToken ct)
+        {
+            var texto =
+                $"🤖 <b>{H(titulo)}</b>\n" +
+                $"Puntuación con CV visual: {resultado.Puntuacion}/100";
+            if (!string.IsNullOrWhiteSpace(resultado.Resumen))
+                texto += $"\n💡 {H(resultado.Resumen)}";
+            return PostAsync("sendMessage", new
+            {
+                chat_id = _opciones.ChatId,
+                text = texto,
+                parse_mode = "HTML",
+                disable_web_page_preview = true,
+                reply_markup = new
+                {
+                    inline_keyboard = new[]
+                    {
+                        new[]
+                        {
+                            new { text = "✅ Me interesa", callback_data = $"aceptar:{ofertaId}" },
+                            new { text = "❌ Descartar", callback_data = $"descartar:{ofertaId}" },
+                        }
+                    }
+                }
+            }, ct);
+        }
+
         // Lee las respuestas pendientes. "offset" indica desde qué update leer.
         public async Task<IReadOnlyList<Actualizacion>> ObtenerActualizacionesAsync(long? offset, CancellationToken ct)
         {
-            // Solo pedimos los botones (callback_query); el JSON va codificado para la URL
-            var solo = Uri.EscapeDataString("[\"callback_query\"]");
-            var url = $"/bot{_opciones.BotToken}/getUpdates?timeout=25&allowed_updates={solo}";
+            // Construimos URL absoluta manualmente para evitar problemas con HttpClient BaseAddress
+            var url = $"{_baseTelegramUrl}/bot{_opciones.BotToken}/getUpdates?timeout=25&allowed_updates=callback_query";
             if (offset is not null)
                 url += $"&offset={offset}";
 
-            var respuesta = await _http.GetFromJsonAsync<RespuestaActualizaciones>(url, ct);
+            var respuesta = await _http.GetFromJsonAsync<RespuestaActualizaciones>(new Uri(url), ct);
             return respuesta?.Result ?? [];
         }
 
@@ -133,8 +186,8 @@ namespace My_Webhook.Services
         {
             try
             {
-                // No se registra la URL: contiene el token del bot
-                using var respuesta = await _http.PostAsync($"/bot{_opciones.BotToken}/{metodo}", contenido, ct);
+                // Construimos URL absoluta manualmente
+                using var respuesta = await _http.PostAsync(new Uri($"{_baseTelegramUrl}/bot{_opciones.BotToken}/{metodo}"), contenido, ct);
                 if (respuesta.IsSuccessStatusCode)
                     return (true, false, TimeSpan.Zero);
 

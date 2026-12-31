@@ -1,3 +1,4 @@
+using System.Globalization;
 using My_Webhook.IServices;
 using My_Webhook.Services;
 
@@ -9,18 +10,38 @@ namespace My_Webhook
         IEnumerable<IFuenteOfertas> fuentes,
         IOfertasRepositorio repositorio,
         EnriquecedorOfertas enriquecedor,
-        TelegramCliente telegram) : BackgroundService
+        TelegramCliente telegram,
+        IAiPuntuador puntuador,
+        IFiltroUbicacion filtroUbicacion) : BackgroundService
     {
+        private int _cicloEnCurso;
+
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            var hora = TimeOnly.Parse(config["Ciclo:HoraEjecucion"] ?? "08:00");
+            var valorHora = config["Ciclo:HoraEjecucion"];
+            if (string.IsNullOrWhiteSpace(valorHora))
+                valorHora = "08:00";
+
+            if (!TimeOnly.TryParseExact(
+                    valorHora,
+                    "HH:mm",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var hora))
+            {
+                logger.LogError(
+                    "La configuración Ciclo:HoraEjecucion es inválida: {ValorHora}. Se esperaba el formato HH:mm; el Worker no se iniciará.",
+                    valorHora ?? "(ausente)");
+                return;
+            }
+
             var ejecutarAlIniciar = config.GetValue<bool>("Ciclo:EjecutarAlIniciar");
 
             logger.LogInformation("Worker iniciado. Ciclo diario a las {Hora}", hora);
 
             if (ejecutarAlIniciar)
             {
-                await EjecutarCicloAsync(stoppingToken);
+                await EjecutarCicloControladoAsync(stoppingToken);
             }
 
             while (!stoppingToken.IsCancellationRequested)
@@ -29,7 +50,7 @@ namespace My_Webhook
                 logger.LogInformation("Próxima ejecución en {Espera}", espera);
 
                 await Task.Delay(espera, stoppingToken);
-                await EjecutarCicloAsync(stoppingToken);
+                await EjecutarCicloControladoAsync(stoppingToken);
             }
         }
 
@@ -39,6 +60,24 @@ namespace My_Webhook
             var ahora = DateTime.Now;
             var candidata = ahora.Date + hora.ToTimeSpan();
             return candidata > ahora ? candidata : candidata.AddDays(1);
+        }
+
+        private async Task EjecutarCicloControladoAsync(CancellationToken ct)
+        {
+            if (Interlocked.Exchange(ref _cicloEnCurso, 1) != 0)
+            {
+                logger.LogWarning("Se omitió un ciclo porque ya hay otro ciclo en ejecución.");
+                return;
+            }
+
+            try
+            {
+                await EjecutarCicloAsync(ct);
+            }
+            finally
+            {
+                Volatile.Write(ref _cicloEnCurso, 0);
+            }
         }
 
         // Avisa por Telegram solo de las ofertas aceptadas y de las que quedaron para revisar.
@@ -79,7 +118,16 @@ namespace My_Webhook
                     var sinGuardar = await repositorio.SoloNuevasAsync(encontradas, ct);
                     var completas = await enriquecedor.EnriquecerAsync(sinGuardar, ct);
 
-                    var nuevas = await repositorio.GuardarNuevasAsync(completas, ct);
+                    // Puntuación IA local contra el CV (Ollama). Fallar no corta el flujo.
+                    var puntuarTodas = config.GetValue<bool>("IA:PuntuarOfertasDescartadas");
+                    var aPuntuar = puntuador.Habilitada
+                        ? (puntuarTodas
+                            ? completas
+                            : completas.Where(o => filtroUbicacion.Evaluar(o).Estado is "aceptada" or "revisar").ToList())
+                        : [];
+                    var puntuaciones = await puntuador.PuntuarAsync(aPuntuar, ct);
+
+                    var nuevas = await repositorio.GuardarNuevasAsync(completas, puntuaciones, ct);
                     logger.LogInformation("Ofertas nuevas guardadas de {Fuente}: {Cantidad}", nombre, nuevas.Count);
 
                     foreach (var oferta in nuevas)

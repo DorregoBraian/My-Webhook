@@ -33,7 +33,7 @@ namespace My_Webhook.Services
         public bool Configurado =>
             !string.IsNullOrWhiteSpace(_opciones.BotToken) && !string.IsNullOrWhiteSpace(_opciones.ChatId);
 
-        // Envía la oferta con dos botones: "Me interesa" y "Descartar"
+        // Envía la oferta con botones: "Me interesa", "Descartar" y "Analizar con CV visual".
         public async Task EnviarOfertaAsync(OfertaRegistro oferta, CancellationToken ct)
         {
             var estado = oferta.Estado == "aceptada" ? "✅ Aceptada" : "⚠️ Revisar";
@@ -42,6 +42,7 @@ namespace My_Webhook.Services
                 $"{H(oferta.Plataforma)} · {H(oferta.Categoria ?? "-")} · {H(oferta.Seniority ?? "-")}\n" +
                 $"📍 {H(oferta.Ciudades ?? oferta.Pais ?? "sin ubicación")}\n" +
                 $"{estado}: {H(oferta.Motivo ?? "")}\n" +
+                TextoPuntuacion(oferta) +
                 H(oferta.Url);
 
             var cuerpo = new
@@ -58,12 +59,62 @@ namespace My_Webhook.Services
                         {
                             new { text = "✅ Me interesa", callback_data = $"aceptar:{oferta.Id}" },
                             new { text = "❌ Descartar", callback_data = $"descartar:{oferta.Id}" },
+                        },
+                        new[]
+                        {
+                            new { text = "🤖 Analizar con CV visual", callback_data = $"visual:{oferta.Id}" },
                         }
                     }
                 }
             };
 
             await PostAsync("sendMessage", cuerpo, ct);
+        }
+
+        // Línea de compatibilidad con el CV: la puntuación ATS (o "no disponible").
+        // La puntuación con CV visual se agrega aparte, como mensaje propio.
+        private static string TextoPuntuacion(OfertaRegistro oferta)
+        {
+            var puntuacion = oferta.PuntuacionesIa?
+                .Where(p => p.FuenteCv == "ATS")
+                .OrderByDescending(p => p.Fecha)
+                .FirstOrDefault();
+
+            if (puntuacion is null)
+                return "🤖 Compatibilidad con mi CV: no disponible\n";
+
+            var texto = $"🤖 Compatibilidad con mi CV: {puntuacion.Puntuacion}/100";
+            if (!string.IsNullOrWhiteSpace(puntuacion.Resumen))
+                texto += $"\n💡 {H(puntuacion.Resumen)}";
+            return texto + "\n";
+        }
+
+        // Envía solo la puntuación con CV visual de una oferta (respuesta al botón).
+        public Task EnviarPuntuacionVisualAsync(int ofertaId, string titulo, DTOs.ResultadoPuntuacionIa resultado, CancellationToken ct)
+        {
+            var texto =
+                $"🤖 <b>{H(titulo)}</b>\n" +
+                $"Puntuación con CV visual: {resultado.Puntuacion}/100";
+            if (!string.IsNullOrWhiteSpace(resultado.Resumen))
+                texto += $"\n💡 {H(resultado.Resumen)}";
+            return PostAsync("sendMessage", new
+            {
+                chat_id = _opciones.ChatId,
+                text = texto,
+                parse_mode = "HTML",
+                disable_web_page_preview = true,
+                reply_markup = new
+                {
+                    inline_keyboard = new[]
+                    {
+                        new[]
+                        {
+                            new { text = "✅ Me interesa", callback_data = $"aceptar:{ofertaId}" },
+                            new { text = "❌ Descartar", callback_data = $"descartar:{ofertaId}" },
+                        }
+                    }
+                }
+            }, ct);
         }
 
         // Lee las respuestas pendientes. "offset" indica desde qué update leer.

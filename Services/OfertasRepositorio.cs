@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using My_Webhook.Data;
 using My_Webhook.DTOs;
@@ -11,7 +12,9 @@ namespace My_Webhook.Services
         private static readonly string[] EstadosPendientes = ["aceptada", "revisar"];
 
         public async Task<IReadOnlyList<OfertaRegistro>> GuardarNuevasAsync(
-            IReadOnlyList<OfertaEncontrada> ofertas, CancellationToken ct)
+            IReadOnlyList<OfertaEncontrada> ofertas,
+            IReadOnlyDictionary<string, ResultadoPuntuacionIa>? puntuaciones,
+            CancellationToken ct)
         {
             if (ofertas.Count == 0)
                 return [];
@@ -53,13 +56,48 @@ namespace My_Webhook.Services
                     Seniority = o.Seniority,
                     Categoria = o.Categoria,
                     IdExterno = o.IdExterno,
-                    ModalidadRemota = o.ModalidadRemota
+                    ModalidadRemota = o.ModalidadRemota,
+                    Empresa = o.Empresa,
                 };
             }).ToList();
+
+            // Puntuación IA calculada antes de guardar: se crea junto con la oferta
+            foreach (var registro in registros)
+            {
+                if (puntuaciones is not null && puntuaciones.TryGetValue(registro.Url, out var puntuacion))
+                {
+                    var evaluacion = CrearPuntuacion(registro.Id, puntuacion);
+                    evaluacion.Oferta = registro;
+                    registro.PuntuacionesIa.Add(evaluacion);
+                }
+            }
 
             db.Ofertas.AddRange(registros);
             await db.SaveChangesAsync(ct);
             return registros;
+        }
+
+        // Crea la fila de PuntuacionesIa a partir del resultado del modelo.
+        // Las listas de fortalezas y brechas se guardan como JSON de textos cortos.
+        private static PuntuacionIa CrearPuntuacion(int ofertaId, ResultadoPuntuacionIa puntuacion) => new()
+        {
+            OfertaId = ofertaId,
+            FuenteCv = puntuacion.FuenteCv,
+            Puntuacion = puntuacion.Puntuacion,
+            Resumen = puntuacion.Resumen.Length > 1000 ? puntuacion.Resumen[..1000] : puntuacion.Resumen,
+            Fortalezas = JsonSerializer.Serialize(puntuacion.Fortalezas),
+            Brechas = JsonSerializer.Serialize(puntuacion.Brechas),
+            Modelo = puntuacion.Modelo,
+            VersionCv = puntuacion.VersionCv,
+            Fecha = puntuacion.Fecha,
+        };
+
+        public async Task GuardarPuntuacionAsync(int ofertaId, ResultadoPuntuacionIa puntuacion, CancellationToken ct)
+        {
+            await using var db = await fabrica.CreateDbContextAsync(ct);
+
+            db.PuntuacionesIa.Add(CrearPuntuacion(ofertaId, puntuacion));
+            await db.SaveChangesAsync(ct);
         }
 
         public async Task<bool> RegistrarDecisionAsync(int id, string nuevoEstado, CancellationToken ct)
@@ -100,7 +138,9 @@ namespace My_Webhook.Services
         public async Task<OfertaRegistro?> ObtenerAsync(int id, CancellationToken ct)
         {
             await using var db = await fabrica.CreateDbContextAsync(ct);
-            return await db.Ofertas.FirstOrDefaultAsync(o => o.Id == id, ct);
+            return await db.Ofertas
+                .Include(o => o.PuntuacionesIa)
+                .FirstOrDefaultAsync(o => o.Id == id, ct);
         }
     }
 }

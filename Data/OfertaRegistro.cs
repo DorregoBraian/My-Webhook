@@ -21,8 +21,12 @@ namespace My_Webhook.Data
         public string? Categoria { get; set; }
         public string? IdExterno { get; set; }
         public string? ModalidadRemota { get; set; }
+        public string? Empresa { get; set; }
 
         // Motivo de la decisión del filtro de ubicación
         public string? Motivo { get; set; }
+
+        // Puntuaciones de compatibilidad con el CV calculadas por la IA local
+        public List<PuntuacionIa> PuntuacionesIa { get; set; } = [];
     }
 }

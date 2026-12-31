@@ -14,6 +14,7 @@ namespace My_Webhook.DTOs
         string? Modalidad = null,
         string? Seniority = null,
         string? Categoria = null,
+        string? Empresa = null,
         string? IdExterno = null,
         string? ModalidadRemota = null);
 }

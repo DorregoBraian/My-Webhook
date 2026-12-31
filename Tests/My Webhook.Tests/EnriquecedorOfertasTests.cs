@@ -1,105 +1,140 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Moq;
 using My_Webhook.DTOs;
 using My_Webhook.IServices;
 using My_Webhook.Services;
-using Xunit;
 
-namespace My_Webhook.Tests
+namespace My_Webhook.Tests;
+
+public class EnriquecedorOfertasTests
 {
-    public class EnriquecedorOfertasTests
+    private const string PaginaConDatos = """
+        <script type="application/ld+json">
+        { "@type": "JobPosting", "title": "Dev .NET", "description": "<p>Trabajo remoto</p>",
+          "employmentType": "FULL_TIME", "jobLocationType": "TELECOMMUTE",
+          "jobLocation": { "address": { "addressLocality": "Quilmes", "addressCountry": "AR" } } }
+        </script>
+        """;
+
+    private readonly Mock<ILectorPaginas> _lectorMock;
+    private readonly EnriquecedorOfertas _sut;
+
+    public EnriquecedorOfertasTests()
     {
-        private const string PaginaConDatos = """
-            <script type="application/ld+json">
-            { "@type": "JobPosting", "title": "Dev .NET", "description": "<p>Trabajo remoto</p>",
-              "employmentType": "FULL_TIME", "jobLocationType": "TELECOMMUTE",
-              "jobLocation": { "address": { "addressLocality": "Quilmes", "addressCountry": "AR" } } }
-            </script>
-            """;
-
-        // Lector falso: devuelve HTML por URL y cuenta cuántas páginas se pidieron
-        private class LectorFalso(Dictionary<string, string?> paginas) : ILectorPaginas
-        {
-            public List<string> Pedidas { get; } = [];
-
-            public Task<string?> ObtenerHtmlAsync(string url, CancellationToken ct)
-            {
-                Pedidas.Add(url);
-                return Task.FromResult(paginas.GetValueOrDefault(url));
-            }
-        }
-
-        private static OfertaEncontrada Gmail(string url) =>
-            new(url, "LinkedIn", "Asunto original", DateTimeOffset.Now);
-
-        private static OfertaEncontrada GetOnBoard(string url) =>
-            new(url, "GetOnBoard", "Asunto GoB", DateTimeOffset.Now, Titulo: "Titulo GoB");
-
-        private static EnriquecedorOfertas Crear(ILectorPaginas lector, LecturaOptions? opciones = null) =>
-            new(lector, Options.Create(opciones ?? new LecturaOptions { PausaSegundos = 0 }),
-                NullLogger<EnriquecedorOfertas>.Instance);
-
-        [Fact]
-        public async Task CompletaLaOfertaDeGmailConLosDatosDeLaPagina()
-        {
-            var lector = new LectorFalso(new() { ["https://x/1"] = PaginaConDatos });
-
-            var resultado = await Crear(lector).EnriquecerAsync([Gmail("https://x/1")], default);
-
-            var oferta = Assert.Single(resultado);
-            Assert.Equal("Dev .NET", oferta.Titulo);
-            Assert.Equal("Trabajo remoto", oferta.Descripcion);
-            Assert.Equal("Quilmes (AR)", oferta.Ciudades);
-            Assert.Equal("Full time", oferta.Modalidad);
-            Assert.Equal("fully_remote", oferta.ModalidadRemota);
-            Assert.Equal("Asunto original", oferta.Asunto);
-        }
-
-        [Fact]
-        public async Task NoLeeLasOfertasDeGetOnBoard()
-        {
-            var lector = new LectorFalso(new() { ["https://x/gob"] = PaginaConDatos });
-
-            var resultado = await Crear(lector).EnriquecerAsync([GetOnBoard("https://x/gob")], default);
-
-            Assert.Empty(lector.Pedidas);
-            Assert.Equal("Titulo GoB", Assert.Single(resultado).Titulo);
-        }
-
-        [Fact]
-        public async Task RespetaElMaximoDePaginasPorCiclo()
-        {
-            var lector = new LectorFalso(new());
-            var opciones = new LecturaOptions { PausaSegundos = 0, MaxPaginasPorCiclo = 2 };
-
-            var resultado = await Crear(lector, opciones).EnriquecerAsync(
-                [Gmail("https://x/1"), Gmail("https://x/2"), Gmail("https://x/3")], default);
-
-            Assert.Equal(2, lector.Pedidas.Count);
-            Assert.Equal(3, resultado.Count); // la tercera se devuelve igual, sin datos extra
-        }
-
-        [Fact]
-        public async Task SiLaPaginaFallaLaOfertaQuedaComoEstaba()
-        {
-            var lector = new LectorFalso(new() { ["https://x/1"] = null });
-            var original = Gmail("https://x/1");
-
-            var resultado = await Crear(lector).EnriquecerAsync([original], default);
-
-            Assert.Equal(original, Assert.Single(resultado));
-        }
-
-        [Fact]
-        public async Task SiEstaDeshabilitadaNoAbreNada()
-        {
-            var lector = new LectorFalso(new() { ["https://x/1"] = PaginaConDatos });
-            var opciones = new LecturaOptions { Habilitada = false };
-
-            var resultado = await Crear(lector, opciones).EnriquecerAsync([Gmail("https://x/1")], default);
-
-            Assert.Empty(lector.Pedidas);
-            Assert.Null(Assert.Single(resultado).Ciudades);
-        }
+        _lectorMock = new Mock<ILectorPaginas>();
+        _sut = CrearSut(new LecturaOptions { PausaSegundos = 0 });
     }
+
+    [Fact]
+    public async Task EnriquecerAsync_OfertaDeGmailConPaginaValida_CombinaLosDatos()
+    {
+        // Arrange
+        var oferta = CrearGmail("https://x/1");
+        _lectorMock
+            .Setup(lector => lector.ObtenerHtmlAsync(oferta.Url, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaginaConDatos);
+
+        // Act
+        var resultado = await _sut.EnriquecerAsync([oferta], CancellationToken.None);
+
+        // Assert
+        var enriquecida = Assert.Single(resultado);
+        Assert.Equal("Dev .NET", enriquecida.Titulo);
+        Assert.Equal("Trabajo remoto", enriquecida.Descripcion);
+        Assert.Equal("Quilmes (AR)", enriquecida.Ciudades);
+        Assert.Equal("Full time", enriquecida.Modalidad);
+        Assert.Equal("fully_remote", enriquecida.ModalidadRemota);
+        Assert.Equal("Asunto original", enriquecida.Asunto);
+        _lectorMock.Verify(
+            lector => lector.ObtenerHtmlAsync(oferta.Url, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task EnriquecerAsync_OfertaDeGetOnBoard_NoLeeLaPagina()
+    {
+        // Arrange
+        var oferta = CrearGetOnBoard("https://x/gob");
+
+        // Act
+        var resultado = await _sut.EnriquecerAsync([oferta], CancellationToken.None);
+
+        // Assert
+        Assert.Equal("Titulo GoB", Assert.Single(resultado).Titulo);
+        _lectorMock.Verify(
+            lector => lector.ObtenerHtmlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task EnriquecerAsync_ExcedeMaximoDePaginas_ConservaLasOfertasRestantes()
+    {
+        // Arrange
+        var ofertas = new[]
+        {
+            CrearGmail("https://x/1"),
+            CrearGmail("https://x/2"),
+            CrearGmail("https://x/3"),
+        };
+        _lectorMock
+            .Setup(lector => lector.ObtenerHtmlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        var sut = CrearSut(new LecturaOptions { PausaSegundos = 0, MaxPaginasPorCiclo = 2 });
+
+        // Act
+        var resultado = await sut.EnriquecerAsync(ofertas, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(3, resultado.Count);
+        Assert.Equal(ofertas[2], resultado[2]);
+        _lectorMock.Verify(
+            lector => lector.ObtenerHtmlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task EnriquecerAsync_PaginaNoDisponible_ConservaLaOfertaOriginal()
+    {
+        // Arrange
+        var oferta = CrearGmail("https://x/1");
+        _lectorMock
+            .Setup(lector => lector.ObtenerHtmlAsync(oferta.Url, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+
+        // Act
+        var resultado = await _sut.EnriquecerAsync([oferta], CancellationToken.None);
+
+        // Assert
+        Assert.Equal(oferta, Assert.Single(resultado));
+    }
+
+    [Fact]
+    public async Task EnriquecerAsync_LecturaDeshabilitada_NoSolicitaPaginas()
+    {
+        // Arrange
+        var oferta = CrearGmail("https://x/1");
+        var sut = CrearSut(new LecturaOptions { Habilitada = false });
+
+        // Act
+        var resultado = await sut.EnriquecerAsync([oferta], CancellationToken.None);
+
+        // Assert
+        Assert.Equal(oferta, Assert.Single(resultado));
+        _lectorMock.Verify(
+            lector => lector.ObtenerHtmlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    private EnriquecedorOfertas CrearSut(LecturaOptions opciones)
+        => new(
+            _lectorMock.Object,
+            Options.Create(opciones),
+            NullLogger<EnriquecedorOfertas>.Instance);
+
+    private static OfertaEncontrada CrearGmail(string url)
+        => new(url, "LinkedIn", "Asunto original", DateTimeOffset.UtcNow);
+
+    private static OfertaEncontrada CrearGetOnBoard(string url)
+        => new(url, "GetOnBoard", "Asunto GoB", DateTimeOffset.UtcNow, Titulo: "Titulo GoB");
 }

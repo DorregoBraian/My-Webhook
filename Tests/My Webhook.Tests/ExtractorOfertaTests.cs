@@ -1,12 +1,14 @@
 using My_Webhook.Services;
-using Xunit;
 
-namespace My_Webhook.Tests
+namespace My_Webhook.Tests;
+
+public class ExtractorOfertaTests
 {
-    public class ExtractorOfertaTests
+    [Fact]
+    public void Extraer_JobPostingCompleto_DevuelveTodosLosDatos()
     {
-        // Página de ejemplo con un JobPosting completo (JSON-LD)
-        private const string PaginaCompleta = """
+        // Arrange
+        const string html = """
             <html><head>
             <title>Pagina</title>
             <script type="application/ld+json">
@@ -27,93 +29,110 @@ namespace My_Webhook.Tests
             </head><body></body></html>
             """;
 
-        [Fact]
-        public void LeeTodosLosDatosDelJobPosting()
-        {
-            var datos = ExtractorOferta.Extraer(PaginaCompleta);
+        // Act
+        var resultado = ExtractorOferta.Extraer(html);
 
-            Assert.True(datos.DesdeJsonLd);
-            Assert.Equal("Desarrollador .NET & Angular", datos.Titulo);
-            Assert.Equal("Acme SA", datos.Empresa);
-            Assert.Equal("Buscamos desarrollador con C# y SQL. Remoto", datos.Descripcion);
-            Assert.Equal("AR", datos.Pais);
-            Assert.Equal("Quilmes (AR)", datos.Ciudades);
-            Assert.Equal("Full time", datos.Modalidad);
-            Assert.Equal("fully_remote", datos.ModalidadRemota);
-        }
+        // Assert
+        Assert.True(resultado.DesdeJsonLd);
+        Assert.Equal("Desarrollador .NET & Angular", resultado.Titulo);
+        Assert.Equal("Acme SA", resultado.Empresa);
+        Assert.Equal("Buscamos desarrollador con C# y SQL. Remoto", resultado.Descripcion);
+        Assert.Equal("AR", resultado.Pais);
+        Assert.Equal("Quilmes (AR)", resultado.Ciudades);
+        Assert.Equal("Full time", resultado.Modalidad);
+        Assert.Equal("fully_remote", resultado.ModalidadRemota);
+    }
 
-        [Fact]
-        public void EncuentraJobPostingDentroDeGraph()
-        {
-            const string html = """
-                <script type="application/ld+json">
-                { "@context": "https://schema.org", "@graph": [
-                    { "@type": "WebSite", "name": "Sitio" },
-                    { "@type": ["Thing", "JobPosting"], "title": "QA Junior", "employmentType": ["PART_TIME"] }
-                ] }
-                </script>
-                """;
+    [Fact]
+    public void Extraer_JobPostingDentroDeGraph_EncuentraLaOferta()
+    {
+        // Arrange
+        const string html = """
+            <script type="application/ld+json">
+            { "@context": "https://schema.org", "@graph": [
+                { "@type": "WebSite", "name": "Sitio" },
+                { "@type": ["Thing", "JobPosting"], "title": "QA Junior", "employmentType": ["PART_TIME"] }
+            ] }
+            </script>
+            """;
 
-            var datos = ExtractorOferta.Extraer(html);
+        // Act
+        var resultado = ExtractorOferta.Extraer(html);
 
-            Assert.True(datos.DesdeJsonLd);
-            Assert.Equal("QA Junior", datos.Titulo);
-            Assert.Equal("Part time", datos.Modalidad);
-            Assert.Null(datos.ModalidadRemota);
-        }
+        // Assert
+        Assert.True(resultado.DesdeJsonLd);
+        Assert.Equal("QA Junior", resultado.Titulo);
+        Assert.Equal("Part time", resultado.Modalidad);
+        Assert.Null(resultado.ModalidadRemota);
+    }
 
-        [Fact]
-        public void TomaLaPrimeraUbicacionCuandoHayVarias()
-        {
-            const string html = """
-                <script type="application/ld+json">
-                { "@type": "JobPosting", "title": "Dev", "jobLocation": [
-                    { "address": { "addressLocality": "Mar del Plata", "addressCountry": { "name": "AR" } } },
-                    { "address": { "addressLocality": "Córdoba", "addressCountry": "AR" } }
-                ] }
-                </script>
-                """;
+    [Fact]
+    public void Extraer_MultiplesUbicaciones_DevuelveLaPrimera()
+    {
+        // Arrange
+        const string html = """
+            <script type="application/ld+json">
+            { "@type": "JobPosting", "title": "Dev", "jobLocation": [
+                { "address": { "addressLocality": "Mar del Plata", "addressCountry": { "name": "AR" } } },
+                { "address": { "addressLocality": "Córdoba", "addressCountry": "AR" } }
+            ] }
+            </script>
+            """;
 
-            var datos = ExtractorOferta.Extraer(html);
+        // Act
+        var resultado = ExtractorOferta.Extraer(html);
 
-            Assert.Equal("Mar del Plata (AR)", datos.Ciudades);
-            Assert.Equal("AR", datos.Pais);
-        }
+        // Assert
+        Assert.Equal("Mar del Plata (AR)", resultado.Ciudades);
+        Assert.Equal("AR", resultado.Pais);
+    }
 
-        [Fact]
-        public void IgnoraJsonMalFormadoYUsaLasEtiquetasMeta()
-        {
-            const string html = """
-                <script type="application/ld+json">{ esto no es json }</script>
-                <meta property="og:title" content="Analista de datos &amp; BI">
-                <meta property="og:description" content="<p>Trabajo híbrido</p>">
-                """;
+    [Fact]
+    public void Extraer_JsonMalFormado_UsaLasEtiquetasMeta()
+    {
+        // Arrange
+        const string html = """
+            <script type="application/ld+json">{ esto no es json }</script>
+            <meta property="og:title" content="Analista de datos &amp; BI">
+            <meta property="og:description" content="<p>Trabajo híbrido</p>">
+            """;
 
-            var datos = ExtractorOferta.Extraer(html);
+        // Act
+        var resultado = ExtractorOferta.Extraer(html);
 
-            Assert.False(datos.DesdeJsonLd);
-            Assert.Equal("Analista de datos & BI", datos.Titulo);
-            Assert.Equal("Trabajo híbrido", datos.Descripcion);
-            Assert.Null(datos.Ciudades);
-        }
+        // Assert
+        Assert.False(resultado.DesdeJsonLd);
+        Assert.Equal("Analista de datos & BI", resultado.Titulo);
+        Assert.Equal("Trabajo híbrido", resultado.Descripcion);
+        Assert.Null(resultado.Ciudades);
+    }
 
-        [Fact]
-        public void PaginaSinDatosDevuelveTodoVacio()
-        {
-            var datos = ExtractorOferta.Extraer("<html><body>Iniciá sesión para ver la oferta</body></html>");
+    [Fact]
+    public void Extraer_PaginaSinDatos_DevuelveTodoVacio()
+    {
+        // Arrange
+        const string html = "<html><body>Iniciá sesión para ver la oferta</body></html>";
 
-            Assert.False(datos.DesdeJsonLd);
-            Assert.Null(datos.Titulo);
-            Assert.Null(datos.Descripcion);
-            Assert.Null(datos.Ciudades);
-        }
+        // Act
+        var resultado = ExtractorOferta.Extraer(html);
 
-        [Fact]
-        public void HtmlVacioNoRompe()
-        {
-            var datos = ExtractorOferta.Extraer("   ");
+        // Assert
+        Assert.False(resultado.DesdeJsonLd);
+        Assert.Null(resultado.Titulo);
+        Assert.Null(resultado.Descripcion);
+        Assert.Null(resultado.Ciudades);
+    }
 
-            Assert.Equal(DatosOferta.Vacio, datos);
-        }
+    [Fact]
+    public void Extraer_HtmlVacio_DevuelveDatosVacios()
+    {
+        // Arrange
+        const string html = "   ";
+
+        // Act
+        var resultado = ExtractorOferta.Extraer(html);
+
+        // Assert
+        Assert.Equal(DatosOferta.Vacio, resultado);
     }
 }

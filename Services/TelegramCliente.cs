@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,11 +20,13 @@ namespace My_Webhook.Services
         };
 
         private readonly TelegramOptions _opciones = opciones.Value;
+        // Usar HttpClient sin BaseAddress para evitar conflictos con URLs de Telegram que empiezan con /bot{token}
+        // y construimos las URLs completas manualmente
         private readonly HttpClient _http = new()
         {
-            BaseAddress = new Uri("https://api.telegram.org/"),
             Timeout = TimeSpan.FromSeconds(60),
         };
+        private readonly string _baseTelegramUrl = "https://api.telegram.org";
 
         public string ChatId => _opciones.ChatId;
 
@@ -66,13 +69,12 @@ namespace My_Webhook.Services
         // Lee las respuestas pendientes. "offset" indica desde qué update leer.
         public async Task<IReadOnlyList<Actualizacion>> ObtenerActualizacionesAsync(long? offset, CancellationToken ct)
         {
-            // Solo pedimos los botones (callback_query); el JSON va codificado para la URL
-            var solo = Uri.EscapeDataString("[\"callback_query\"]");
-            var url = $"/bot{_opciones.BotToken}/getUpdates?timeout=25&allowed_updates={solo}";
+            // Construimos URL absoluta manualmente para evitar problemas con HttpClient BaseAddress
+            var url = $"{_baseTelegramUrl}/bot{_opciones.BotToken}/getUpdates?timeout=25&allowed_updates=callback_query";
             if (offset is not null)
                 url += $"&offset={offset}";
 
-            var respuesta = await _http.GetFromJsonAsync<RespuestaActualizaciones>(url, ct);
+            var respuesta = await _http.GetFromJsonAsync<RespuestaActualizaciones>(new Uri(url), ct);
             return respuesta?.Result ?? [];
         }
 
@@ -133,8 +135,8 @@ namespace My_Webhook.Services
         {
             try
             {
-                // No se registra la URL: contiene el token del bot
-                using var respuesta = await _http.PostAsync($"/bot{_opciones.BotToken}/{metodo}", contenido, ct);
+                // Construimos URL absoluta manualmente
+                using var respuesta = await _http.PostAsync(new Uri($"{_baseTelegramUrl}/bot{_opciones.BotToken}/{metodo}"), contenido, ct);
                 if (respuesta.IsSuccessStatusCode)
                     return (true, false, TimeSpan.Zero);
 

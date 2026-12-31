@@ -9,7 +9,9 @@ namespace My_Webhook
         IEnumerable<IFuenteOfertas> fuentes,
         IOfertasRepositorio repositorio,
         EnriquecedorOfertas enriquecedor,
-        TelegramCliente telegram) : BackgroundService
+        TelegramCliente telegram,
+        IAiPuntuador puntuador,
+        IFiltroUbicacion filtroUbicacion) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -79,7 +81,16 @@ namespace My_Webhook
                     var sinGuardar = await repositorio.SoloNuevasAsync(encontradas, ct);
                     var completas = await enriquecedor.EnriquecerAsync(sinGuardar, ct);
 
-                    var nuevas = await repositorio.GuardarNuevasAsync(completas, ct);
+                    // Puntuación IA local contra el CV (Ollama). Fallar no corta el flujo.
+                    var puntuarTodas = config.GetValue<bool>("IA:PuntuarOfertasDescartadas");
+                    var aPuntuar = puntuador.Habilitada
+                        ? (puntuarTodas
+                            ? completas
+                            : completas.Where(o => filtroUbicacion.Evaluar(o).Estado is "aceptada" or "revisar").ToList())
+                        : [];
+                    var puntuaciones = await puntuador.PuntuarAsync(aPuntuar, ct);
+
+                    var nuevas = await repositorio.GuardarNuevasAsync(completas, puntuaciones, ct);
                     logger.LogInformation("Ofertas nuevas guardadas de {Fuente}: {Cantidad}", nombre, nuevas.Count);
 
                     foreach (var oferta in nuevas)

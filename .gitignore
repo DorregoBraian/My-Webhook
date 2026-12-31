@@ -13,6 +13,13 @@ logs/
 capturas/
 *.log
 
+# CV personales: nunca se suben al repositorio
+Data CV/*
+!Data CV/.gitkeep
+
+# Archivos de ejecución de prueba sueltos en la raíz
+*.txt
+
 # Secretos: tokens, credenciales de Google, contraseñas
 appsettings.Development.json
 appsettings.*.local.json
